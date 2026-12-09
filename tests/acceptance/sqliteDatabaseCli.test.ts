@@ -636,3 +636,62 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
     }
   },
 );
+
+cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
+  "returns the same opt-in migration audit via CLI and MCP without changing source bytes",
+  async ({ cli }) => {
+    const root = await createTestTempDirectory("rea-sqlite-audit-public-");
+    const path = join(root, "migration.db");
+    const db = new DatabaseSync(path);
+    try {
+      db.exec(
+        "PRAGMA foreign_keys=OFF; CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent(id)); INSERT INTO child VALUES(1,99);",
+      );
+    } finally {
+      db.close();
+    }
+    const before = await readFile(path);
+    const result = await cli.run({
+      arguments: [
+        "inspect-sqlite-database",
+        path,
+        "--schema-scope",
+        "database",
+        "--migration-audit",
+        "--json",
+      ],
+      environment: { REA_LOG_LEVEL: "silent" },
+    });
+    expect(result.exitCode, result.stdout + result.stderr).toBe(0);
+    expect(result.json).toMatchObject({
+      normalized_result: {
+        migration_audit: {
+          foreign_key_checks: expect.arrayContaining([
+            {
+              table: "child",
+              status: "checked",
+              reason: null,
+              violations: [
+                { rowid: "1", referenced_table: "parent", foreign_key_id: 0 },
+              ],
+            },
+          ]),
+        },
+      },
+    });
+    const { call } = await connectLocalToolsMcp();
+    const response = await call("inspect_sqlite_database", {
+      path,
+      schema_scope: "database",
+      migration_audit: true,
+    });
+    expect(response.isError, JSON.stringify(response)).not.toBe(true);
+    expect(response.structuredContent).toEqual(result.json);
+    expect(await readFile(path)).toEqual(before);
+    const invalid = await call("inspect_sqlite_database", {
+      path,
+      migration_audit: true,
+    });
+    expect(invalid.isError).toBe(true);
+  },
+);
