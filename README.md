@@ -32,6 +32,24 @@
 > Follow the installation and release links from these official sources. A similar
 > repository name or copied README does not establish that a download is official.
 
+## REA2: independent SQLite schema extensions
+
+This derivative of [morluto/rea](https://github.com/morluto/rea) preserves the
+upstream MIT license and attribution. It is not the official REA distribution.
+The extensions maintained in this branch focus on database reverse engineering:
+
+- **Foreign keys:** structured source/target column mappings, composite key
+  ordering and referential actions extracted from the SQLite engine.
+- **Indexes:** structured index origin, uniqueness, partial status, ordered
+  terms, collations, and explicit/implicit index coverage, including WITHOUT
+  ROWID primary keys.
+- Both extensions are available through the existing CLI and MCP inspector
+  without executing index expressions or modifying the source database.
+
+See [SQLite database snapshots](docs/sqlite-databases.md) for the output
+contract and limitations. The upstream npm package and project statistics
+belong to the original project, not this derivative.
+
 <div align="center">
 
 <br />
