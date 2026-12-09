@@ -45,6 +45,16 @@ const columnRow = z.object({
     .transform(Number)
     .pipe(z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)])),
 });
+const foreignKeyRow = z.object({
+  id: natural,
+  seq: natural,
+  table: z.string(),
+  from: z.string(),
+  to: z.string().nullable(),
+  on_update: z.string(),
+  on_delete: z.string(),
+  match: z.string(),
+});
 const arrayRow = z.array(
   z.union([
     z.null(),
@@ -209,6 +219,37 @@ const readColumns = (
   return columns;
 };
 
+const readForeignKeys = (
+  db: DatabaseSync,
+  name: string,
+  budget: OutputBudget,
+): NonNullable<SqliteDatabase["schema"]["tables"][number]["foreign_keys"]> => {
+  const keys: NonNullable<
+    SqliteDatabase["schema"]["tables"][number]["foreign_keys"]
+  > = [];
+  budget.retain({ foreign_keys: [] });
+  // Direct PRAGMA syntax avoids shadowing by stored objects. Read declarations
+  // only; do not resolve target rows or infer referential integrity.
+  for (const raw of db
+    .prepare(`PRAGMA main.foreign_key_list(${quoteIdentifier(name)})`)
+    .iterate()) {
+    const value = foreignKeyRow.parse(raw);
+    const key = {
+      id: value.id,
+      sequence: value.seq,
+      referenced_table: value.table,
+      from_column: value.from,
+      referenced_column: value.to,
+      on_update: value.on_update,
+      on_delete: value.on_delete,
+      match: value.match,
+    };
+    budget.retain(key);
+    keys.push(key);
+  }
+  return keys.sort((a, b) => a.id - b.id || a.sequence - b.sequence);
+};
+
 const readSchema = (
   db: DatabaseSync,
   input: InspectSqliteDatabaseInput,
@@ -364,6 +405,8 @@ const readSchema = (
           selectedTable = { name: table.name, kind: table.kind, columns };
         if (scope !== "inventory") table.columns = columns;
       }
+      if (scope !== "inventory" && table.kind === "table")
+        table.foreign_keys = readForeignKeys(db, value.name, budget);
       if (input.table === value.name && selectedTable === undefined)
         selectedTable = {
           name: table.name,
