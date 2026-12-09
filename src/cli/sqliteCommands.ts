@@ -40,6 +40,12 @@ export const registerSqliteCommands = (
         .describe(
           "Compact inventory by default, or selected-table details when table is supplied; database requests full schema",
         ),
+      migrationAudit: z
+        .boolean()
+        .optional()
+        .describe(
+          "Audit foreign keys and generate a migration review and relationship diagram; requires --schema-scope database",
+        ),
       rowLimit: z
         .number()
         .int()
@@ -59,6 +65,9 @@ export const registerSqliteCommands = (
                 ...(options.table === undefined
                   ? {}
                   : { table: options.table }),
+                ...(options.migrationAudit === undefined
+                  ? {}
+                  : { migration_audit: options.migrationAudit }),
                 ...(options.rowLimit === undefined
                   ? {}
                   : { row_limit: options.rowLimit }),
