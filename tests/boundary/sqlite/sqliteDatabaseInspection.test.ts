@@ -391,3 +391,76 @@ nativeTest.skipIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
     ).toThrow("DatabaseSync.limits");
   },
 );
+
+it("reports declared composite, implicit and unresolved foreign keys without checking rows", async () => {
+  const path = await createDatabase(`
+    CREATE TABLE parent(a INTEGER, b INTEGER, PRIMARY KEY(a, b));
+    CREATE TABLE "child "" table"(
+      a INTEGER, b INTEGER, parent_id INTEGER,
+      self_id INTEGER REFERENCES "child "" table", id INTEGER PRIMARY KEY,
+      FOREIGN KEY(a, b) REFERENCES parent(a, b) ON UPDATE CASCADE ON DELETE SET NULL,
+      FOREIGN KEY(parent_id) REFERENCES missing(id)
+    );
+    CREATE TABLE pragma_foreign_key_list(value TEXT);
+  `);
+  const table = 'child " table';
+  const selected = inspectSqliteDatabaseSnapshot(path, { path, table });
+  expect(selected.schema.tables).toHaveLength(1);
+  const keys = selected.schema.tables[0]?.foreign_keys;
+  expect(keys).toEqual([
+    {
+      id: 0,
+      sequence: 0,
+      referenced_table: "missing",
+      from_column: "parent_id",
+      referenced_column: "id",
+      on_update: "NO ACTION",
+      on_delete: "NO ACTION",
+      match: "NONE",
+    },
+    {
+      id: 1,
+      sequence: 0,
+      referenced_table: "parent",
+      from_column: "a",
+      referenced_column: "a",
+      on_update: "CASCADE",
+      on_delete: "SET NULL",
+      match: "NONE",
+    },
+    {
+      id: 1,
+      sequence: 1,
+      referenced_table: "parent",
+      from_column: "b",
+      referenced_column: "b",
+      on_update: "CASCADE",
+      on_delete: "SET NULL",
+      match: "NONE",
+    },
+    {
+      id: 2,
+      sequence: 0,
+      referenced_table: table,
+      from_column: "self_id",
+      referenced_column: null,
+      on_update: "NO ACTION",
+      on_delete: "NO ACTION",
+      match: "NONE",
+    },
+  ]);
+  const full = inspectSqliteDatabaseSnapshot(path, {
+    path,
+    schema_scope: "database",
+  });
+  expect(
+    full.schema.tables.find((entry) => entry.name === table)?.foreign_keys,
+  ).toEqual(keys);
+  expect(
+    full.schema.tables.find((entry) => entry.name === "parent")?.foreign_keys,
+  ).toEqual([]);
+  const inventory = inspectSqliteDatabaseSnapshot(path, { path });
+  expect(
+    inventory.schema.tables.every((entry) => entry.foreign_keys === undefined),
+  ).toBe(true);
+});

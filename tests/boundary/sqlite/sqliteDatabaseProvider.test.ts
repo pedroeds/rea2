@@ -258,6 +258,7 @@ it("inspects committed WAL schema and rows while preserving every source artifac
           strict: false,
           column_count: 7,
           columns_completeness: "complete",
+          foreign_keys: [],
           columns: expect.arrayContaining([
             expect.objectContaining({ name: "generated_value", hidden: 2 }),
           ]),
