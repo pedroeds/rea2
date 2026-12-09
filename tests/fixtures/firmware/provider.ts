@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { access, rm, writeFile } from "node:fs/promises";
+import { access, realpath, rm, writeFile } from "node:fs/promises";
 import { expect, onTestFinished } from "vitest";
 import { createFirmwareAnalysisProvider } from "../../../src/composition/firmware.js";
 import { FirmwareAnalysisService } from "../../../src/application/firmware/FirmwareAnalysisService.js";
@@ -19,6 +19,8 @@ export const firmwareFixture = async (mode = "normal", banner?: string) => {
     pid: number | undefined;
     args: readonly string[];
   }[] = [];
+  // Some Linux distributions resolve coreutils commands to a multicall binary.
+  const binwalkCommand = await realpath("/usr/bin/true");
   let cleanupUnverified = mode === "cleanup-failure";
   const provider = createFirmwareAnalysisProvider(
     {
@@ -30,9 +32,7 @@ export const firmwareFixture = async (mode = "normal", banner?: string) => {
       const start = options.arguments.indexOf("--") + 2;
       const args = options.arguments.slice(start);
       const engine =
-        options.arguments[start - 1]?.endsWith("/true") === true
-          ? "binwalk"
-          : "unblob";
+        options.arguments[start - 1] === binwalkCommand ? "binwalk" : "unblob";
       const spawned = await spawnOwnedProviderProcess({
         ...options,
         command: process.execPath,
