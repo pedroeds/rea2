@@ -464,3 +464,127 @@ it("reports declared composite, implicit and unresolved foreign keys without che
     inventory.schema.tables.every((entry) => entry.foreign_keys === undefined),
   ).toBe(true);
 });
+
+it("reports explicit, implicit and WITHOUT ROWID index metadata without evaluating expressions", async () => {
+  const path = await createDatabase(`
+    CREATE TABLE "entry "" table" (a TEXT COLLATE NOCASE, b INTEGER, c TEXT, UNIQUE(c));
+    CREATE UNIQUE INDEX "expression "" index"
+      ON "entry "" table"(lower(c), a COLLATE NOCASE DESC, b) WHERE b > 0;
+    CREATE TABLE composite(a TEXT COLLATE RTRIM, b INTEGER, c TEXT,
+      PRIMARY KEY(a DESC, b)) WITHOUT ROWID;
+    CREATE TABLE pragma_index_list(value TEXT);
+    CREATE VIEW pragma_index_xinfo AS SELECT 1;
+  `);
+  const table = 'entry " table';
+  const selected = inspectSqliteDatabaseSnapshot(path, { path, table });
+  expect(selected.schema.tables).toHaveLength(1);
+  const indexes = selected.schema.tables[0]?.index_details;
+  expect(indexes).toEqual(
+    expect.arrayContaining([
+      {
+        name: 'expression " index',
+        unique: true,
+        origin: "create_index",
+        partial: true,
+        terms: [
+          {
+            sequence: 0,
+            column_id: -2,
+            column_name: null,
+            kind: "expression",
+            descending: false,
+            collation: "BINARY",
+            key: true,
+          },
+          {
+            sequence: 1,
+            column_id: 0,
+            column_name: "a",
+            kind: "column",
+            descending: true,
+            collation: "NOCASE",
+            key: true,
+          },
+          {
+            sequence: 2,
+            column_id: 1,
+            column_name: "b",
+            kind: "column",
+            descending: false,
+            collation: "BINARY",
+            key: true,
+          },
+          {
+            sequence: 3,
+            column_id: -1,
+            column_name: null,
+            kind: "rowid",
+            descending: false,
+            collation: "BINARY",
+            key: false,
+          },
+        ],
+      },
+      expect.objectContaining({
+        origin: "unique_constraint",
+        unique: true,
+        partial: false,
+      }),
+    ]),
+  );
+  const full = inspectSqliteDatabaseSnapshot(path, {
+    path,
+    schema_scope: "database",
+  });
+  expect(
+    full.schema.tables.find((entry) => entry.name === table)?.index_details,
+  ).toEqual(indexes);
+  expect(
+    full.schema.tables.find((entry) => entry.name === "composite")
+      ?.index_details,
+  ).toEqual([
+    {
+      name: "sqlite_autoindex_composite_1",
+      origin: "primary_key",
+      unique: true,
+      partial: false,
+      terms: [
+        {
+          sequence: 0,
+          column_id: 0,
+          column_name: "a",
+          kind: "column",
+          descending: true,
+          collation: "RTRIM",
+          key: true,
+        },
+        {
+          sequence: 1,
+          column_id: 1,
+          column_name: "b",
+          kind: "column",
+          descending: false,
+          collation: "BINARY",
+          key: true,
+        },
+        {
+          sequence: 2,
+          column_id: 2,
+          column_name: "c",
+          kind: "column",
+          descending: false,
+          collation: "BINARY",
+          key: false,
+        },
+      ],
+    },
+  ]);
+  expect(
+    full.schema.tables.find((entry) => entry.name === "pragma_index_list")
+      ?.index_details,
+  ).toEqual([]);
+  const inventory = inspectSqliteDatabaseSnapshot(path, { path });
+  expect(
+    inventory.schema.tables.every((entry) => entry.index_details === undefined),
+  ).toBe(true);
+});
