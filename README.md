@@ -43,7 +43,9 @@ The extensions maintained in this branch focus on database reverse engineering:
 - **Indexes:** structured index origin, uniqueness, partial status, ordered
   terms, collations, and explicit/implicit index coverage, including WITHOUT
   ROWID primary keys.
-- Both extensions are available through the existing CLI and MCP inspector
+- **Migration audit (opt-in):** native foreign-key checks, a Graphviz relationship
+  diagram and schema-derived PostgreSQL migration review flags.
+- These extensions are available through the existing CLI and MCP inspector
   without executing index expressions or modifying the source database.
 
 See `docs/sqlite-databases.md` for the output
