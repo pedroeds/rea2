@@ -55,6 +55,24 @@ const foreignKeyRow = z.object({
   on_delete: z.string(),
   match: z.string(),
 });
+const indexListRow = z.object({
+  name: z.string(),
+  unique: z.bigint(),
+  origin: z.enum(["c", "u", "pk"]),
+  partial: z.bigint(),
+});
+const indexTermRow = z.object({
+  seqno: natural,
+  cid: z
+    .bigint()
+    .min(-2n)
+    .max(BigInt(Number.MAX_SAFE_INTEGER))
+    .transform(Number),
+  name: z.string().nullable(),
+  desc: z.bigint(),
+  coll: z.string().nullable(),
+  key: z.bigint(),
+});
 const arrayRow = z.array(
   z.union([
     z.null(),
@@ -250,6 +268,60 @@ const readForeignKeys = (
   return keys.sort((a, b) => a.id - b.id || a.sequence - b.sequence);
 };
 
+type IndexDetails = NonNullable<
+  SqliteDatabase["schema"]["tables"][number]["index_details"]
+>;
+const indexOrigins = {
+  c: "create_index",
+  u: "unique_constraint",
+  pk: "primary_key",
+} as const;
+
+const readIndexDetails = (
+  db: DatabaseSync,
+  tableName: string,
+  budget: OutputBudget,
+): IndexDetails => {
+  const indexes: IndexDetails = [];
+  budget.retain({ index_details: [] });
+  // Unlike sqlite_schema, SQLite's index inventory also names the implicit
+  // primary-key index of WITHOUT ROWID tables. Keep those facts separate
+  // from stored CREATE statements and never run an index expression.
+  for (const raw of db
+    .prepare(`PRAGMA main.index_list(${quoteIdentifier(tableName)})`)
+    .iterate()) {
+    const value = indexListRow.parse(raw);
+    const index: IndexDetails[number] = {
+      name: value.name,
+      unique: value.unique !== 0n,
+      origin: indexOrigins[value.origin],
+      partial: value.partial !== 0n,
+      terms: [],
+    };
+    budget.retain(index);
+    for (const rawTerm of db
+      .prepare(`PRAGMA main.index_xinfo(${quoteIdentifier(value.name)})`)
+      .iterate()) {
+      const term = indexTermRow.parse(rawTerm);
+      const detail: IndexDetails[number]["terms"][number] = {
+        sequence: term.seqno,
+        column_id: term.cid,
+        column_name: term.name,
+        kind:
+          term.cid === -2 ? "expression" : term.cid === -1 ? "rowid" : "column",
+        descending: term.desc !== 0n,
+        collation: term.coll,
+        key: term.key !== 0n,
+      };
+      budget.retain(detail);
+      index.terms.push(detail);
+    }
+    index.terms.sort((a, b) => a.sequence - b.sequence);
+    indexes.push(index);
+  }
+  return indexes;
+};
+
 const readSchema = (
   db: DatabaseSync,
   input: InspectSqliteDatabaseInput,
@@ -405,8 +477,10 @@ const readSchema = (
           selectedTable = { name: table.name, kind: table.kind, columns };
         if (scope !== "inventory") table.columns = columns;
       }
-      if (scope !== "inventory" && table.kind === "table")
+      if (scope !== "inventory" && table.kind === "table") {
         table.foreign_keys = readForeignKeys(db, value.name, budget);
+        table.index_details = readIndexDetails(db, value.name, budget);
+      }
       if (input.table === value.name && selectedTable === undefined)
         selectedTable = {
           name: table.name,
