@@ -157,6 +157,34 @@ export const sqliteDatabaseSchema = z
             .describe(
               "Declared foreign-key column mappings, grouped by table-local id and ordered by sequence. A null referenced column means an implicit target primary key. Omitted in inventory or for unsupported table kinds; an empty array means no declared foreign keys. Not proof of enforcement or integrity.",
             ),
+          index_details: z
+            .array(
+              z.strictObject({
+                name: z.string(),
+                unique: z.boolean(),
+                origin: z.enum([
+                  "create_index",
+                  "unique_constraint",
+                  "primary_key",
+                ]),
+                partial: z.boolean(),
+                terms: z.array(
+                  z.strictObject({
+                    sequence: nonnegative,
+                    column_id: z.number().int().min(-2),
+                    column_name: z.string().nullable(),
+                    kind: z.enum(["column", "expression", "rowid"]),
+                    descending: z.boolean(),
+                    collation: z.string().nullable(),
+                    key: z.boolean(),
+                  }),
+                ),
+              }),
+            )
+            .optional()
+            .describe(
+              "SQLite-reported index metadata for an ordinary table, including implicit constraint indexes and WITHOUT ROWID primary keys. Terms distinguish key and auxiliary storage columns, expressions and rowid. Omitted in inventory or for unsupported table kinds.",
+            ),
           columns: z.array(
             z.strictObject({
               cid: nonnegative,
