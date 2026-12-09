@@ -38,6 +38,7 @@ const matchesSelectedDatabase = (
   subject.format === "file" &&
   (report.wal === null || report.wal.path === `${input.path}-wal`) &&
   report.schema.scope === sqliteSchemaScope(input) &&
+  (report.migration_audit !== undefined) === (input.migration_audit === true) &&
   (report.schema.scope !== "selected_table" ||
     (report.schema.tables.length === 1 &&
       report.schema.tables[0]?.name === input.table &&
