@@ -82,6 +82,17 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
           tables: [
             {
               name: "selected",
+              index_details: [
+                expect.objectContaining({
+                  name: "selected_id",
+                  unique: false,
+                  origin: "create_index",
+                  partial: false,
+                  terms: expect.arrayContaining([
+                    expect.objectContaining({ column_name: "id", key: true }),
+                  ]),
+                }),
+              ],
               foreign_keys: [
                 {
                   id: 0,
@@ -143,6 +154,9 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
           tables: [
             {
               name: "selected",
+              index_details: [
+                expect.objectContaining({ name: "selected_id", unique: false }),
+              ],
               foreign_keys: [
                 { referenced_table: "unrelated", from_column: "parent" },
               ],
