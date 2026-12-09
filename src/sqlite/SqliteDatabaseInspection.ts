@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { auditSqliteMigration } from "./SqliteMigrationAudit.js";
 import { jsonParts } from "../domain/jsonSerialization.js";
 import {
   SQLITE_ROW_LIMIT_DEFAULT,
@@ -88,7 +89,12 @@ const cellByteLengths = z.array(z.bigint().nonnegative());
 type DatabaseEncoding = z.output<typeof encodingSchema>;
 type Inspection = Pick<
   SqliteDatabase,
-  "engine" | "database_encoding" | "schema" | "rows" | "limitations"
+  | "engine"
+  | "database_encoding"
+  | "schema"
+  | "rows"
+  | "limitations"
+  | "migration_audit"
 >;
 type SelectedTableFacts = Pick<
   SqliteDatabase["schema"]["tables"][number],
@@ -660,6 +666,13 @@ export const inspectSqliteDatabaseSnapshot = (
       database_encoding: encoding,
       schema,
       rows: readRows(db, input, selectedTable, { encoding, budget }),
+      ...(input.migration_audit === true
+        ? {
+            migration_audit: auditSqliteMigration(db, schema, (value) =>
+              budget.retain(value),
+            ),
+          }
+        : {}),
       limitations,
     };
   } finally {
