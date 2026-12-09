@@ -64,6 +64,18 @@ non-ordinary tables omit this field. Referenced tables may be absent from the
 selected scope or from the database itself. These are declarations, not proof
 of constraint enforcement, target existence or referential integrity.
 
+Detailed ordinary-table reports also expose `index_details` directly from
+SQLite's index metadata, including indexes created for UNIQUE constraints and
+primary keys on WITHOUT ROWID tables. Each entry identifies uniqueness,
+origin (explicit index, UNIQUE constraint or primary key), whether it is
+partial, and its ordered key and auxiliary storage terms. Each term preserves
+the column identifier, name where applicable, descending order and collation.
+Expression and rowid terms have distinct kinds; expressions and partial
+predicates are not executed or interpreted. For their SQL definitions, use
+the stored declarations in `schema.indexes`. An empty list means no indexes;
+inventory and non-ordinary tables omit this field. Index metadata does not
+prove physical integrity or uniqueness of arbitrary sampled rows.
+
 Rows are optional. `table` selects one exact ordinary-table name. `columns`
 (CLI repeated `--column`) selects exact visible column names in the requested
 order; omission selects all visible columns, including generated columns.
