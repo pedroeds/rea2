@@ -20,6 +20,17 @@ import { cliTest } from "../support/cli/cliFixture.js";
 const digest = (bytes: Buffer): string =>
   createHash("sha256").update(bytes).digest("hex");
 
+const selectedIndex = () =>
+  expect.objectContaining({
+    name: "selected_id",
+    unique: false,
+    origin: "create_index",
+    partial: false,
+    terms: expect.arrayContaining([
+      expect.objectContaining({ column_name: "id", key: true }),
+    ]),
+  });
+
 cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
   "bounds default context and projects exact columns without evaluating unrelated cells",
   async ({ cli }) => {
@@ -82,17 +93,7 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
           tables: [
             {
               name: "selected",
-              index_details: [
-                expect.objectContaining({
-                  name: "selected_id",
-                  unique: false,
-                  origin: "create_index",
-                  partial: false,
-                  terms: expect.arrayContaining([
-                    expect.objectContaining({ column_name: "id", key: true }),
-                  ]),
-                }),
-              ],
+              index_details: [selectedIndex()],
               foreign_keys: [
                 {
                   id: 0,
@@ -154,9 +155,7 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
           tables: [
             {
               name: "selected",
-              index_details: [
-                expect.objectContaining({ name: "selected_id", unique: false }),
-              ],
+              index_details: [selectedIndex()],
               foreign_keys: [
                 { referenced_table: "unrelated", from_column: "parent" },
               ],
