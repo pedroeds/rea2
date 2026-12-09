@@ -140,6 +140,23 @@ export const sqliteDatabaseSchema = z
             "unsupported",
             "not_requested",
           ]),
+          foreign_keys: z
+            .array(
+              z.strictObject({
+                id: nonnegative,
+                sequence: nonnegative,
+                referenced_table: z.string(),
+                from_column: z.string(),
+                referenced_column: z.string().nullable(),
+                on_update: z.string(),
+                on_delete: z.string(),
+                match: z.string(),
+              }),
+            )
+            .optional()
+            .describe(
+              "Declared foreign-key column mappings, grouped by table-local id and ordered by sequence. A null referenced column means an implicit target primary key. Omitted in inventory or for unsupported table kinds; an empty array means no declared foreign keys. Not proof of enforcement or integrity.",
+            ),
           columns: z.array(
             z.strictObject({
               cid: nonnegative,
