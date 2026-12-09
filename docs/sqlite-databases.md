@@ -54,6 +54,16 @@ reported. If a virtual table cannot be resolved, possible backing tables have
 ordinary tables remain selectable. Schema inventory does not execute views,
 triggers or arbitrary SQL.
 
+Detailed ordinary-table reports also include `foreign_keys`, a list of
+declared column mappings. Group entries by the table-local `id`; `sequence`
+preserves the ordering of composite keys. Each mapping retains the source
+column, referenced table and column, update/delete actions and SQLite's
+reported MATCH value. A null referenced column denotes an implicit target
+primary key. An empty list means no declared foreign keys; inventory and
+non-ordinary tables omit this field. Referenced tables may be absent from the
+selected scope or from the database itself. These are declarations, not proof
+of constraint enforcement, target existence or referential integrity.
+
 Rows are optional. `table` selects one exact ordinary-table name. `columns`
 (CLI repeated `--column`) selects exact visible column names in the requested
 order; omission selects all visible columns, including generated columns.
