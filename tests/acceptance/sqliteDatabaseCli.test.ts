@@ -28,8 +28,8 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
     const database = new DatabaseSync(path);
     try {
       database.exec(`
-        CREATE TABLE selected(id INTEGER, "" TEXT, payload BLOB GENERATED ALWAYS AS (zeroblob(72*1024*1024)) VIRTUAL);
-        CREATE TABLE unrelated(value TEXT);
+        CREATE TABLE selected(id INTEGER, "" TEXT, payload BLOB GENERATED ALWAYS AS (zeroblob(72*1024*1024)) VIRTUAL, parent TEXT REFERENCES unrelated(value));
+        CREATE TABLE unrelated(value TEXT PRIMARY KEY);
         CREATE VIEW unrelated_view AS SELECT value FROM unrelated;
         CREATE INDEX selected_id ON selected(id);
         CREATE TRIGGER selected_trigger AFTER INSERT ON selected BEGIN SELECT 1; END;
@@ -79,7 +79,23 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
       normalized_result: {
         schema: {
           scope: "selected_table",
-          tables: [{ name: "selected" }],
+          tables: [
+            {
+              name: "selected",
+              foreign_keys: [
+                {
+                  id: 0,
+                  sequence: 0,
+                  referenced_table: "unrelated",
+                  from_column: "parent",
+                  referenced_column: "value",
+                  on_update: "NO ACTION",
+                  on_delete: "NO ACTION",
+                  match: "NONE",
+                },
+              ],
+            },
+          ],
           views: [],
           indexes: [{ name: "selected_id" }],
           triggers: [{ name: "selected_trigger" }],
@@ -122,7 +138,19 @@ cliTest.runIf(SQLITE_NATIVE_LIMITS_AVAILABLE)(
     });
     expect(cliResult.exitCode, cliResult.stdout + cliResult.stderr).toBe(0);
     expect(cliResult.json).toMatchObject({
-      normalized_result: { rows: { columns: ["id", ""], returned_rows: 1 } },
+      normalized_result: {
+        schema: {
+          tables: [
+            {
+              name: "selected",
+              foreign_keys: [
+                { referenced_table: "unrelated", from_column: "parent" },
+              ],
+            },
+          ],
+        },
+        rows: { columns: ["id", ""], returned_rows: 1 },
+      },
     });
     for (const input of [
       { path, columns: ["id"] },
