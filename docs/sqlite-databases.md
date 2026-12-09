@@ -100,6 +100,38 @@ the WAL identity is also necessary to interpret pending committed data. The
 SQLite engine version is reported with the observed result. Neither digest is
 a claim that the database is healthy, complete or trusted.
 
+## Optional migration audit
+
+Use the full-schema scope and explicitly opt in:
+
+```sh
+rea inspect-sqlite-database ./application.sqlite --schema-scope database --migration-audit --json
+```
+
+For MCP, provide `schema_scope: "database"` and `migration_audit: true`.
+The optional `migration_audit` report contains:
+
+- `foreign_key_checks`: SQLite's own foreign-key validation on the private snapshot.
+  Violations identify the source table, rowid (decimal string or null for WITHOUT
+  ROWID), referenced table and local foreign-key ID. Tables without declared
+  keys have no violations. Non-ordinary tables, missing or unsupported targets
+  and tables with generated columns involved in relationships are explicitly
+  marked not checked. An engine error fails the inspection rather than claiming
+  a complete audit. A clean result applies only to checked relationships in this
+  snapshot; it is not a full database integrity check.
+- `diagram_dot`: a Graphviz DOT relationship diagram using schema declarations,
+  with directional column mappings and dashed nodes for missing referenced tables.
+  Save the DOT text as a file and render using an existing Graphviz installation.
+- `postgresql_review`: schema-derived review flags: flexible typing, untyped
+  columns, INTEGER primary keys, BLOB types, generated columns, non-default
+  collations, expression/partial indexes, WITHOUT ROWID and unsupported tables.
+  These are review items, not automatic conversions or a compatibility guarantee.
+  No PostgreSQL server is contacted and no migration SQL is generated.
+
+The audit is opt-in, shares the original worker's read-only acquisition and
+resource limits, and does not modify source data. Review flags and diagram
+edges are derived from the observed declarations, not inferred dependencies.
+
 ## Source files and failures
 
 REA copies the selected database and existing sibling WAL to an owned private
