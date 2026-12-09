@@ -588,3 +588,91 @@ it("reports explicit, implicit and WITHOUT ROWID index metadata without evaluati
     inventory.schema.tables.every((entry) => entry.index_details === undefined),
   ).toBe(true);
 });
+
+it("audits real orphan rows, generates relationship DOT and flags PostgreSQL migration risks", async () => {
+  const path = await createDatabase(`
+    PRAGMA foreign_keys=OFF;
+    CREATE TABLE Parent(a INTEGER, b INTEGER, PRIMARY KEY(a,b)) WITHOUT ROWID;
+    CREATE TABLE Child(id INTEGER PRIMARY KEY, a INTEGER, b INTEGER, payload BLOB,
+      FOREIGN KEY (a,b) REFERENCES parent(a,b));
+    CREATE INDEX child_partial ON Child(a) WHERE b IS NOT NULL;
+    INSERT INTO Parent VALUES (1,2);
+    INSERT INTO Child VALUES (1,1,2,NULL), (2,1,3,NULL), (3,NULL,3,NULL);
+    CREATE TABLE "odd"" table"(id INTEGER PRIMARY KEY, target INTEGER REFERENCES missing(id));
+  `);
+  const original = await readFile(path);
+  const result = inspectSqliteDatabaseSnapshot(path, {
+    path,
+    schema_scope: "database",
+    migration_audit: true,
+  });
+  const audit = result.migration_audit;
+  expect(audit?.foreign_key_checks).toEqual(
+    expect.arrayContaining([
+      {
+        table: "Child",
+        status: "checked",
+        reason: null,
+        violations: [
+          { rowid: "2", referenced_table: "parent", foreign_key_id: 0 },
+        ],
+      },
+      expect.objectContaining({
+        table: 'odd" table',
+        status: "not_checked",
+        violations: [],
+      }),
+      expect.objectContaining({
+        table: "Parent",
+        status: "checked",
+        violations: [],
+      }),
+    ]),
+  );
+  expect(audit?.diagram_dot).toContain('label="a -> a"');
+  expect(audit?.diagram_dot).toContain('label="b -> b"');
+  expect(audit?.diagram_dot).toContain("style=dashed");
+  expect(audit?.postgresql_review).toEqual(
+    expect.arrayContaining([
+      { table: "Child", column: "payload", code: "blob_type" },
+      { table: "Child", column: "id", code: "integer_primary_key" },
+      { table: "Child", column: null, code: "expression_or_partial_index" },
+      { table: "Parent", column: null, code: "without_rowid" },
+    ]),
+  );
+  expect(await readFile(path)).toEqual(original);
+  expect(
+    inspectSqliteDatabaseSnapshot(path, { path, schema_scope: "database" })
+      .migration_audit,
+  ).toBeUndefined();
+});
+
+it("retains WITHOUT ROWID violations without inventing row identities and skips generated columns", async () => {
+  const path = await createDatabase(`
+    PRAGMA foreign_keys=OFF;
+    CREATE TABLE p(id INTEGER PRIMARY KEY);
+    CREATE TABLE c(id INTEGER PRIMARY KEY, parent INTEGER REFERENCES p(id)) WITHOUT ROWID;
+    INSERT INTO c VALUES(1,99);
+    CREATE TABLE g(id INTEGER, generated INTEGER AS (id+1) VIRTUAL REFERENCES p(id));
+  `);
+  const result = inspectSqliteDatabaseSnapshot(path, {
+    path,
+    schema_scope: "database",
+    migration_audit: true,
+  });
+  expect(result.migration_audit?.foreign_key_checks).toEqual(
+    expect.arrayContaining([
+      {
+        table: "c",
+        status: "checked",
+        reason: null,
+        violations: [{ rowid: null, referenced_table: "p", foreign_key_id: 0 }],
+      },
+      expect.objectContaining({
+        table: "g",
+        status: "not_checked",
+        violations: [],
+      }),
+    ]),
+  );
+});
