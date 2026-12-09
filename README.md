@@ -34,7 +34,7 @@
 
 ## REA2: independent SQLite schema extensions
 
-This derivative of [morluto/rea](https://github.com/morluto/rea) preserves the
+This derivative of `morluto/rea` preserves the
 upstream MIT license and attribution. It is not the official REA distribution.
 The extensions maintained in this branch focus on database reverse engineering:
 
@@ -46,7 +46,7 @@ The extensions maintained in this branch focus on database reverse engineering:
 - Both extensions are available through the existing CLI and MCP inspector
   without executing index expressions or modifying the source database.
 
-See [SQLite database snapshots](docs/sqlite-databases.md) for the output
+See `docs/sqlite-databases.md` for the output
 contract and limitations. The upstream npm package and project statistics
 belong to the original project, not this derivative.
 
