@@ -46,6 +46,12 @@ export const inspectSqliteDatabaseInputSchema = z
       .describe(
         "Default: compact inventory without a table, or detailed selected-table schema with a table. selected_table requires table. Database explicitly expands all stored declarations and supported columns.",
       ),
+    migration_audit: z
+      .boolean()
+      .optional()
+      .describe(
+        "Opt in to a database-wide foreign-key audit, relationship diagram and PostgreSQL migration review; requires schema_scope=database",
+      ),
     row_limit: z
       .number()
       .int()
@@ -57,6 +63,12 @@ export const inspectSqliteDatabaseInputSchema = z
   })
   .describe("When schema_scope is selected_table, also provide table.")
   .superRefine((input, context) => {
+    if (input.migration_audit === true && input.schema_scope !== "database")
+      context.addIssue({
+        code: "custom",
+        path: ["migration_audit"],
+        message: "migration_audit requires schema_scope=database",
+      });
     if (input.row_limit !== undefined && input.table === undefined)
       context.addIssue({
         code: "custom",
@@ -236,6 +248,42 @@ export const sqliteDatabaseSchema = z
         order: z.literal("unspecified"),
       })
       .nullable(),
+    migration_audit: z
+      .strictObject({
+        foreign_key_checks: z.array(
+          z.strictObject({
+            table: z.string(),
+            status: z.enum(["checked", "not_checked"]),
+            reason: z.string().nullable(),
+            violations: z.array(
+              z.strictObject({
+                rowid: z.string().nullable(),
+                referenced_table: z.string(),
+                foreign_key_id: nonnegative,
+              }),
+            ),
+          }),
+        ),
+        diagram_dot: z.string(),
+        postgresql_review: z.array(
+          z.strictObject({
+            table: z.string(),
+            column: z.string().nullable(),
+            code: z.enum([
+              "dynamic_typing",
+              "integer_primary_key",
+              "blob_type",
+              "untyped_column",
+              "generated_column",
+              "sqlite_collation",
+              "expression_or_partial_index",
+              "without_rowid",
+              "unsupported_table",
+            ]),
+          }),
+        ),
+      })
+      .optional(),
     limitations: z.array(z.string()),
   })
   .superRefine((report, context) => {
@@ -270,6 +318,9 @@ export const sqliteInspectionParameters = (
   ...(input.schema_scope === undefined
     ? {}
     : { schema_scope: input.schema_scope }),
+  ...(input.migration_audit === undefined
+    ? {}
+    : { migration_audit: input.migration_audit }),
   ...(input.row_limit === undefined ? {} : { row_limit: input.row_limit }),
 });
 
